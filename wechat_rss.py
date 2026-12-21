@@ -96,7 +96,7 @@ def is_due(entry: Dict[str, Any], now: datetime, min_hours: float) -> bool:
 
 def resolve(ok: Okdata, name: str, entry: Dict[str, Any]) -> str:
     """Search once by name; the ID is kept in state.json so later runs never search again."""
-    items = ok.call("wechat_mp.accounts.search", query=name, view="compact")["data"]["items"]
+    items = ok.call("wechat_mp.search.accounts", query=name, view="compact")["data"]["items"]
     if not items:
         raise ApiError("not_found", f"没有搜到叫「{name}」的公众号")
     exact = [a for a in items if str(a.get("name") or "").strip() == name]
@@ -126,7 +126,7 @@ def to_article(post: Dict[str, Any], account_name: str) -> Optional[Dict[str, An
 
 def fetch_full(ok: Okdata, article: Dict[str, Any]) -> None:
     try:
-        item = ok.call("wechat_mp.articles.get", url=article["url"])["data"]["item"] or {}
+        item = ok.call("wechat_mp.get.article", url=article["url"])["data"]["item"] or {}
     except ApiError as err:
         if err.code in FATAL:
             raise
@@ -140,7 +140,7 @@ def update_account(ok: Okdata, name: str, ident: Optional[str], entry: Dict[str,
                    now: datetime) -> int:
     account_id = ident or entry.get("id") or resolve(ok, name, entry)
     entry["id"] = account_id
-    body = ok.call("wechat_mp.accounts.articles.list", id=account_id, view="compact")
+    body = ok.call("wechat_mp.list.account_articles", id=account_id, view="compact")
     fresh = [a for a in (to_article(p, name) for p in body["data"]["items"]) if a]
     entry["articles"], added = merge(entry.get("articles", []), fresh, args.keep)
     entry["checked_at"] = now.isoformat()
@@ -213,9 +213,9 @@ a{{color:#0a6}}</style></head><body>
 def plan(prices: Dict[str, Decimal], accounts: List[Account], state: Dict[str, Any], due: List[Account],
          full: bool) -> Decimal:
     searches = sum(1 for name, ident in due if not ident and not (state["accounts"].get(name) or {}).get("id"))
-    cost = prices["wechat_mp.accounts.articles.list"] * len(due) + prices["wechat_mp.accounts.search"] * searches
+    cost = prices["wechat_mp.list.account_articles"] * len(due) + prices["wechat_mp.search.accounts"] * searches
     if full:
-        cost += prices["wechat_mp.articles.get"] * len(due) * 10  # at most one page of new articles each
+        cost += prices["wechat_mp.get.article"] * len(due) * 10  # at most one page of new articles each
     return cost
 
 
@@ -261,7 +261,7 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     p.add_argument("--out", default="docs", help="订阅源写到哪个目录（默认 docs/，给 GitHub Pages 用）")
     p.add_argument("--base-url", default=env("FEED_BASE_URL") or None, help="订阅源的公开网址前缀，用来写 self 链接")
     p.add_argument("--full", action="store_true", default=env("FULL_TEXT", "").lower() in ("1", "true", "yes"),
-                   help="新文章顺便取全文，每篇多一次调用 $0.02（也可以设环境变量 FULL_TEXT=1）")
+                   help="新文章顺便取全文，每篇多一次调用 $0.022（也可以设环境变量 FULL_TEXT=1）")
     p.add_argument("--keep", type=int, default=int(env("KEEP", "50")), help="每个订阅源保留最近多少篇（默认 50）")
     p.add_argument("--min-hours", type=float, default=float(env("MIN_HOURS", "6")),
                    help="同一个号多少小时内不重复检查（默认 6）")

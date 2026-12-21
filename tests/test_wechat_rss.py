@@ -9,6 +9,7 @@ import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 from contextlib import redirect_stderr
+from decimal import Decimal
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -21,7 +22,7 @@ import okdata_client  # noqa: E402
 import wechat_rss  # noqa: E402
 from mock_okdata import TEST_KEY, MockOkdata, error, ok  # noqa: E402
 
-PRICES = {"wechat_mp.accounts.search": "0.58", "wechat_mp.accounts.articles.list": "0.02", "wechat_mp.articles.get": "0.02"}
+PRICES = {"wechat_mp.search.accounts": "0.64", "wechat_mp.list.account_articles": "0.022", "wechat_mp.get.article": "0.022"}
 ATOM = "{http://www.w3.org/2005/Atom}"
 BIZ = "https://mp.weixin.qq.com/s?__biz=MjM5MjAxNDM4MA%3D%3D&mid=1&idx=1&sn="
 
@@ -42,9 +43,9 @@ class Base(unittest.TestCase):
 
     def serve(self, get=None, search=None) -> None:
         self.api = MockOkdata({
-            "/v1/wechat_mp/accounts/articles/list": lambda q: (200, ok("list", items=self.pages.get(q["id"], []), amount="0.02")),
-            "/v1/wechat_mp/articles/get": get or (lambda q: (200, ok("get", item={"text": f"全文 {q['url'][-2:]}\n\n第二段"}, amount="0.02"))),
-            "/v1/wechat_mp/accounts/search": search or (lambda q: (200, ok("search", amount="0.116", items=[
+            "/v1/wechat_mp/list/account_articles": lambda q: (200, ok("list", items=self.pages.get(q["id"], []), amount="0.022")),
+            "/v1/wechat_mp/get/article": get or (lambda q: (200, ok("get", item={"text": f"全文 {q['url'][-2:]}\n\n第二段"}, amount="0.022"))),
+            "/v1/wechat_mp/search/accounts": search or (lambda q: (200, ok("search", amount="0.128", items=[
                 {"id": "gh_other", "name": "测试号的粉丝"}, {"id": "gh_y", "name": q["query"]}]))),
         }, prices=PRICES)
         okdata_client.API = self.api.url
@@ -90,8 +91,8 @@ class FeedTest(Base):
         self.assertEqual(len(ET.parse(docs / "all.xml").getroot().findall("channel/item")), 2)
         self.assertTrue((docs / "index.html").exists() and (docs / ".nojekyll").exists())
         self.assertIn("src=gh-wechat-rss", (docs / "index.html").read_text(encoding="utf-8"))
-        self.assertEqual(self.calls("/articles/get"), 0)  # full text is off by default
-        self.assertIn("这次花费 $0.02", log)
+        self.assertEqual(self.calls("/get/article"), 0)  # full text is off by default
+        self.assertIn("这次花费 $0.022", log)
 
     def test_articles_accumulate_and_keep_last_n(self) -> None:
         self.run_rss("--min-hours", "0")
@@ -108,7 +109,7 @@ class FeedTest(Base):
         self.run_rss()
         code, log = self.run_rss()
         self.assertEqual(code, 0, log)
-        self.assertEqual(self.calls("/articles/list"), 1)
+        self.assertEqual(self.calls("/list/account_articles"), 1)
         self.assertIn("这次要检查 0 个", log)
         self.assertTrue((self.root / "docs" / "feeds" / "gh_x.xml").exists())
 
@@ -119,18 +120,18 @@ class FeedTest(Base):
         self.assertEqual(self.state()["accounts"]["另一个号"]["id"], "gh_y")
         self.assertIn("另一个号 = gh_y", log)
         self.run_rss("--min-hours", "0")
-        self.assertEqual(self.calls("/accounts/search"), 1)
-        self.assertEqual(self.calls("/articles/list"), 2)
+        self.assertEqual(self.calls("/search/accounts"), 1)
+        self.assertEqual(self.calls("/list/account_articles"), 2)
 
     def test_full_text_only_for_new_articles(self) -> None:
         code, log = self.run_rss("--full", "--min-hours", "0")
         self.assertEqual(code, 0, log)
-        self.assertEqual(self.calls("/articles/get"), 2)
+        self.assertEqual(self.calls("/get/article"), 2)
         rss = ET.parse(self.root / "docs" / "feeds" / "gh_x.xml").getroot()
         self.assertEqual(rss.find("channel/item").findtext("description"), "<p>全文 a2</p><p>第二段</p>")
         self.pages["gh_x"] = [article(3), article(2), article(1)]
         self.run_rss("--full", "--min-hours", "0")
-        self.assertEqual(self.calls("/articles/get"), 3)
+        self.assertEqual(self.calls("/get/article"), 3)
         kept = {a["key"]: a.get("full_text") for a in self.state()["accounts"]["测试号"]["articles"]}
         self.assertEqual(kept["a1"], "全文 a1\n\n第二段")  # an old article keeps its text after a re-list
 
@@ -138,7 +139,7 @@ class FeedTest(Base):
         os.environ["FULL_TEXT"] = "1"
         self.addCleanup(os.environ.pop, "FULL_TEXT")
         self.run_rss()
-        self.assertEqual(self.calls("/articles/get"), 2)
+        self.assertEqual(self.calls("/get/article"), 2)
 
     def test_failed_full_text_is_not_fatal(self) -> None:
         self.serve(get=lambda q: (404, error("not_found")))
@@ -150,8 +151,15 @@ class FeedTest(Base):
         self.write_accounts("测试号 = gh_x\n只有名字\n")
         code, log = self.run_rss("--dry-run", "--full", key="")
         self.assertEqual(code, 0)
-        self.assertIn("最多花 $1.02", log)  # 2 lists + 1 search + 20 articles
+        self.assertIn("最多花 $1.124", log)  # 2 lists + 1 search + 20 articles
         self.assertEqual(self.api.paid(), [])
+
+    def test_a_price_listed_under_an_earlier_id_is_found(self) -> None:
+        self.api.prices = {"wechat_mp.renamed.account_articles": "0.05"}
+        self.api.previous = {"wechat_mp.renamed.account_articles": ["wechat_mp.list.account_articles"]}
+        caps = okdata_client.Okdata(None).prices()
+        self.assertEqual(caps["wechat_mp.list.account_articles"], Decimal("0.05"))
+        self.assertEqual(caps["wechat_mp.get.article"], okdata_client.PRICES["wechat_mp.get.article"])
 
     def test_budget_stop_still_writes_feeds_and_state(self) -> None:
         self.write_accounts("测试号 = gh_x\n第二个 = gh_y\n")
@@ -165,16 +173,16 @@ class FeedTest(Base):
 
     def test_empty_balance_stops_the_run(self) -> None:
         self.write_accounts("测试号 = gh_x\n第二个 = gh_y\n")
-        self.api.routes["/v1/wechat_mp/accounts/articles/list"] = lambda q: (402, error("insufficient_balance"))
+        self.api.routes["/v1/wechat_mp/list/account_articles"] = lambda q: (402, error("insufficient_balance"))
         code, log = self.run_rss()
         self.assertEqual(code, 1)
-        self.assertEqual(self.calls("/articles/list"), 1)
+        self.assertEqual(self.calls("/list/account_articles"), 1)
         self.assertIn("未计费", log)
 
     def test_one_failing_account_does_not_block_the_others(self) -> None:
         self.write_accounts("坏号 = gh_bad\n测试号 = gh_x\n")
-        lister = self.api.routes["/v1/wechat_mp/accounts/articles/list"]
-        self.api.routes["/v1/wechat_mp/accounts/articles/list"] = (
+        lister = self.api.routes["/v1/wechat_mp/list/account_articles"]
+        self.api.routes["/v1/wechat_mp/list/account_articles"] = (
             lambda q: (404, error("not_found")) if q["id"] == "gh_bad" else lister(q))
         code, log = self.run_rss()
         self.assertEqual(code, 1)

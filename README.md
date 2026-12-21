@@ -91,16 +91,16 @@
 
 | 操作 | 价格 |
 |---|---|
-| 检查一个公众号（取文章列表第一页，约 10 篇） | $0.02 / 次 |
-| 取一篇文章的全文（`FULL_TEXT=1` 时，只对新文章） | $0.02 / 篇 |
-| 按名字搜公众号（只写了名字时，每个号只搜一次） | 每个结果 $0.058，一次最多 $0.58 |
+| 检查一个公众号（取文章列表第一页，约 10 篇） | $0.022 / 次 |
+| 取一篇文章的全文（`FULL_TEXT=1` 时，只对新文章） | $0.022 / 篇 |
+| 按名字搜公众号（只写了名字时，每个号只搜一次） | 每个结果 $0.064，一次最多 $0.64 |
 
 **举例：10 个公众号，每天检查两次**
 
-- 只要标题和链接：10 × 2 次 × 30 天 × $0.02 = **每月 $12**
-- 再开全文，按每个号平均每天发 3 篇算：10 × 3 × 30 × $0.02 = 再加 $18，**合计每月约 $30**
+- 只要标题和链接：10 × 2 次 × 30 天 × $0.022 = **每月 $13.2**
+- 再开全文，按每个号平均每天发 3 篇算：10 × 3 × 30 × $0.022 = 再加 $19.8，**合计每月约 $33**
 - 改成每天检查一次，列表费用减半，全文费用不变（每篇新文章只取一次）
-- 只写名字不写 ID 的号，第一次运行多一次搜索，最多 $0.58，之后不再有
+- 只写名字不写 ID 的号，第一次运行多一次搜索，最多 $0.64，之后不再有
 
 
 ## 在本地跑
@@ -159,9 +159,10 @@ custom domain. The schedule (twice a day) is in `.github/workflows/feeds.yml`.
 
 ### What it costs
 
-Checking an account is $0.02 (one page of about 10 articles), full text $0.02 per new article, and a search by name
-$0.058 per result, at most $0.58, once per account. Ten accounts checked twice a day is 10 × 2 × 30 × $0.02 =
-**$12 a month**; with full text and about 3 new articles per account per day, add $18, so **about $30 a month**.
+Checking an account is $0.022 (one page of about 10 articles), full text $0.022 per new article, and a search by
+name $0.064 per result, at most $0.64, once per account. Ten accounts checked twice a day is 10 × 2 × 30 × $0.022 =
+**$13.20 a month**; with full text and about 3 new articles per account per day, add $19.80, so
+**about $33 a month**.
 The script reads current prices and prints the most a run can cost before calling anything.
 
 The articles are in Chinese; feed the RSS into an LLM or a reader with translation if you need English.

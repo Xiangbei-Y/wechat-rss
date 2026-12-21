@@ -21,9 +21,9 @@ SIGN_UP = f"https://okdata.online/zh/signup/?src={SOURCE}"
 API = os.environ.get("OKDATA_BASE_URL", "https://api.okdata.online").rstrip("/")
 # Fallback prices (USD) if the free catalog cannot be read; the live catalog wins.
 PRICES = {
-    "wechat_mp.accounts.search": Decimal("0.58"),  # charged per account returned; this is the per-call cap
-    "wechat_mp.accounts.articles.list": Decimal("0.02"),
-    "wechat_mp.articles.get": Decimal("0.02"),
+    "wechat_mp.search.accounts": Decimal("0.64"),  # charged per account returned; this is the per-call cap
+    "wechat_mp.list.account_articles": Decimal("0.022"),
+    "wechat_mp.get.article": Decimal("0.022"),
 }
 RETRY_STATUSES = {429, 500, 502, 503, 504}
 
@@ -66,7 +66,8 @@ class Okdata:
         """Current prices from the free catalog (no key, no charge); the built-in table if it cannot be read."""
         try:
             data = self._get("/v1/catalog", {}, None)["data"]
-            live = {e["id"]: Decimal(e["maxCharge"]) for e in data["endpoints"]}
+            live = {name: Decimal(e["maxCharge"]) for e in data["endpoints"]
+                    for name in [e["id"], *(e.get("previousIds") or [])]}
             self.caps = {k: live.get(k, v) for k, v in PRICES.items()}
         except (ApiError, KeyError, TypeError, ValueError, ArithmeticError):
             self.caps = dict(PRICES)
