@@ -2,7 +2,7 @@
 <atom:feed xmlns:atom="http://www.w3.org/2005/Atom">
   <atom:title>公众号合集</atom:title>
   <atom:id>urn:wechat-rss:all</atom:id>
-  <atom:updated>2026-12-23T09:21:21+00:00</atom:updated>
+  <atom:updated>2026-12-23T09:28:29+00:00</atom:updated>
   <atom:link href="https://Xiangbei-Y.github.io/wechat-rss/" rel="alternate" />
   <atom:link href="https://Xiangbei-Y.github.io/wechat-rss/all.atom" rel="self" />
   <atom:generator>wechat-rss (okdata) https://okdata.online/zh/?src=gh-wechat-rss</atom:generator>
